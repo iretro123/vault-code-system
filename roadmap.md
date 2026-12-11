@@ -4,8 +4,8 @@
 - [x] Fix the proven failure: the exact link's live $99 price was unknown, so its paid checkout never created a membership/outbox row
 - [x] Test unpaid sessions, wrong links, duplicate webhooks, renewals, both existing GHL $99 prices, and the direct link's own $99 price without charges or fake live entitlements
 - [x] Deploy the corrected stripe-webhook; source SHA-256 7d2d71704f97c70fcc78cbebd1a4d82a0f1eeba2a200cb2600bc286b08f2394e
-- [ ] Verify the existing real paid subscription is queued by a genuine Stripe retry; do not fabricate live delivery evidence
-- [ ] Report root cause, changed files, deployment status, test evidence, and real delivery evidence
+- [ ] Verify the existing real paid subscription is queued by a genuine Stripe retry; blocked awaiting delivery. The 15-minute watch ended without a membership/outbox row, and the original event still shows its pre-repair unknown-price failure. No replay or fake entitlement was created.
+- [x] Report root cause, changed files, deployment status, test evidence, and the absence of real delivery evidence
 
 # Mobile density and readability
 
