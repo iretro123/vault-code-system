@@ -1,4 +1,5 @@
 import { fulfillReturnCheckout, syncReturnSubscription } from "../_shared/returnFulfillment.ts";
+import { fulfillDirectLinkCheckout, isDirectLinkSubscription } from "../_shared/directLinkFulfillment.ts";
 import { fulfillGhlInvoice, ghlConfig, GHL_SOURCE, GHL_APPROVED } from "../_shared/ghlInvoiceFulfillment.ts";
 import { fulfillMentoringPayment, mentoringConfig, reverseMentoringPayment } from "../_shared/mentoringFulfillment.ts";
 import { refundGhlIntro } from "../_shared/ghlIntroRefund.ts";
@@ -512,6 +513,23 @@ async function handleCheckoutCompleted(
   stripe: Stripe,
   supabase: SupabaseClient,
 ) {
+  const afterPaidCommit = async (subId: string) => {
+    const outcome = await attemptImmediateOnboarding(
+      supabaseOutboxStore(supabase),
+      subId,
+      onboardingEnv((k) => Deno.env.get(k)),
+    );
+    log(traceId, "RETURN_ONBOARDING_IMMEDIATE", { outcome });
+    // Not delivered inline: wake the authenticated retry worker immediately.
+    if (outcome !== "sent") await wakeWorker("sync-vault-onboarding");
+  };
+
+  // This external $99 Payment Link has no GHL order and no introductory trial.
+  if (await fulfillDirectLinkCheckout(session, stripe, supabase, afterPaidCommit)) {
+    log(traceId, "DIRECT_LINK_CHECKOUT_HANDLED", { sessionId: session.id });
+    return;
+  }
+
   if (
     await fulfillReturnCheckout(
       session,
@@ -522,14 +540,7 @@ async function handleCheckoutCompleted(
         monthlyPriceId: Deno.env.get("STRIPE_VAULT_OS_MONTHLY_PRICE_ID") || "",
         introPriceId: Deno.env.get("STRIPE_VAULT_RETURN_INTRO_PRICE_ID") || "",
       },
-      async (subId) => {
-        const outcome = await attemptImmediateOnboarding(
-          supabaseOutboxStore(supabase),
-          subId,
-          onboardingEnv((k) => Deno.env.get(k)),
-        );
-        log(traceId, "RETURN_ONBOARDING_IMMEDIATE", { outcome });
-      },
+      afterPaidCommit,
     )
   )
     return;
@@ -630,9 +641,10 @@ async function handleSubscriptionUpdated(
     revokePaidRole(supabase, { authUserId, email }),
   );
   log(traceId, "SUBSCRIPTION_UPDATED", { subId: subscription.id, status: subscription.status });
-  // GHL native memberships are governed only by their verified paid-intro row;
-  // never route them through the generic price-based grant.
-  if (bound?.source === GHL_SOURCE) return;
+  // Verified return rows govern their own access. The external direct link's
+  // price is intentionally not a generic student_access mapping; renewals only
+  // refresh this row and never create another onboarding email.
+  if (bound?.source === GHL_SOURCE || (bound && isDirectLinkSubscription(subscription))) return;
 
   const customerId = typeof subscription.customer === "string" ? subscription.customer : null;
   if (!customerId) throw new Error("No customer on subscription");

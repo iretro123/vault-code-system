@@ -1,9 +1,10 @@
 # Live Stripe Payment Link onboarding
 
-- [ ] Inspect the exact live payment link, production webhook, return onboarding worker, price handling, logs, and existing outbox evidence
-- [ ] Find and fix the smallest scoped cause that prevents qualified direct-link buyers from being queued
+- [x] Inspect the exact live payment link, production webhook, return onboarding worker, price handling, logs, and existing outbox evidence
+- [x] Fix the proven failure: the exact link's live $99 price was unknown, so its paid checkout never created a membership/outbox row
 - [ ] Test unpaid sessions, wrong links, duplicate webhooks, renewals, and both valid $99 prices without charges or fake live entitlements
-- [ ] Deploy the corrected backend functions and verify deployed behavior without claiming unearned live end-to-end proof
+- [x] Deploy the corrected stripe-webhook; source SHA-256 7d2d71704f97c70fcc78cbebd1a4d82a0f1eeba2a200cb2600bc286b08f2394e
+- [ ] Verify the existing real paid subscription is queued by a genuine Stripe retry; do not fabricate live delivery evidence
 - [ ] Report root cause, changed files, deployment status, test evidence, and real delivery evidence
 
 # Mobile density and readability
