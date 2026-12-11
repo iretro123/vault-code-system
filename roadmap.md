@@ -1,3 +1,11 @@
+# Live Stripe Payment Link onboarding
+
+- [ ] Inspect the exact live payment link, production webhook, return onboarding worker, price handling, logs, and existing outbox evidence
+- [ ] Find and fix the smallest scoped cause that prevents qualified direct-link buyers from being queued
+- [ ] Test unpaid sessions, wrong links, duplicate webhooks, renewals, and both valid $99 prices without charges or fake live entitlements
+- [ ] Deploy the corrected backend functions and verify deployed behavior without claiming unearned live end-to-end proof
+- [ ] Report root cause, changed files, deployment status, test evidence, and real delivery evidence
+
 # Mobile density and readability
 
 ## Cloud availability
