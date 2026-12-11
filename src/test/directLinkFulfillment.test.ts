@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DIRECT_LINK_APPROVED, fulfillDirectLinkCheckout, isDirectLinkSubscription } from '../../supabase/functions/_shared/directLinkFulfillment';
+import { attemptImmediateOnboarding, backoffMs, type Job, type OutboxStore } from '../../supabase/functions/_shared/returnOnboarding';
 
 const END = 1805184000;
 function fixture() {
@@ -91,6 +92,38 @@ describe('exact live Vault Trading Academy Payment Link', () => {
     const f = fixture(); mutate(f); const afterCommit = vi.fn();
     await expect(fulfillDirectLinkCheckout(f.session, f.stripe, f.db, afterCommit)).rejects.toThrow();
     expect(f.db.rpc).not.toHaveBeenCalled(); expect(afterCommit).not.toHaveBeenCalled();
+  });
+
+  it('sends the setup trigger once across a duplicate checkout, worker retry, and renewal', async () => {
+    const f = fixture();
+    let job: Job = { stripe_subscription_id: 'sub_direct_paid', email: 'buyer@example.com', state: 'pending', attempts: 0, next_attempt_at: new Date().toISOString(), locked_until: null };
+    const membership = { paid_at: new Date().toISOString(), status: 'active', access_until: new Date(END * 1000).toISOString() };
+    const store: OutboxStore = {
+      getJob: async () => ({ ...job }),
+      tryLease: async (candidate, now) => {
+        if (job.state === 'sent' || job.attempts !== candidate.attempts || (job.locked_until && Date.parse(job.locked_until) >= now.getTime())) return null;
+        job = { ...job, state: 'processing', attempts: job.attempts + 1, locked_until: new Date(now.getTime() + 300000).toISOString() };
+        return { ...job };
+      },
+      getMembership: async () => membership,
+      markSent: async () => { job = { ...job, state: 'sent', locked_until: null }; },
+      markRetry: async (_sub, attempts, _error, now) => { job = { ...job, state: 'pending', locked_until: null, next_attempt_at: new Date(now.getTime() + backoffMs(attempts)).toISOString() }; },
+      markWithheld: async () => { job = { ...job, state: 'pending', locked_until: null, next_attempt_at: 'infinity' }; },
+    };
+    const crm = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/upsert') ? { contact: { id: 'contact_1' } } : {}), { status: 200 }));
+    const env = { enabled: true, ghlKey: 'test-key', locationId: 'G56txqjwbZBWWHuZmfo7' };
+    const deliver = () => attemptImmediateOnboarding(store, 'sub_direct_paid', env, crm as any);
+
+    await fulfillDirectLinkCheckout(f.session, f.stripe, f.db, deliver);
+    expect(job.state).toBe('sent');
+    await fulfillDirectLinkCheckout(f.session, f.stripe, f.db, deliver); // webhook replay
+    await deliver(); // retry worker
+    membership.access_until = new Date((END + 31 * 86400) * 1000).toISOString(); // active renewal
+    await deliver();
+    expect(crm).toHaveBeenCalledTimes(2); // one contact upsert + one trigger tag, never another setup email
+    const calls = crm.mock.calls as unknown as [string, RequestInit][];
+    expect(String(calls[1]?.[1].body)).toContain('vault-reactivation-paid');
+    expect(String(calls[0]?.[1].body)).not.toMatch(/dnd|unsubscribe/i);
   });
 
   it('recognizes only the direct-link subscription for renewal-only synchronization', () => {

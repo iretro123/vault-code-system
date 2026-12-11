@@ -2,7 +2,7 @@
 
 - [x] Inspect the exact live payment link, production webhook, return onboarding worker, price handling, logs, and existing outbox evidence
 - [x] Fix the proven failure: the exact link's live $99 price was unknown, so its paid checkout never created a membership/outbox row
-- [ ] Test unpaid sessions, wrong links, duplicate webhooks, renewals, and both valid $99 prices without charges or fake live entitlements
+- [x] Test unpaid sessions, wrong links, duplicate webhooks, renewals, both existing GHL $99 prices, and the direct link's own $99 price without charges or fake live entitlements
 - [x] Deploy the corrected stripe-webhook; source SHA-256 7d2d71704f97c70fcc78cbebd1a4d82a0f1eeba2a200cb2600bc286b08f2394e
 - [ ] Verify the existing real paid subscription is queued by a genuine Stripe retry; do not fabricate live delivery evidence
 - [ ] Report root cause, changed files, deployment status, test evidence, and real delivery evidence
@@ -17,7 +17,7 @@
 ## $99 checkout price allowlist
 
 - [x] Accept both live $99 prices so a $99 buyer is never charged without access
-- [ ] Deploy the widened payment handler to production (owner approval)
+- [x] Deploy the widened payment handler to production with the authorized direct-link repair
 
 ## Live Stripe access restoration
 
